@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import type { ThemePreference } from '../lib/types.ts'
 
 const THEME_COLOR: Record<'dark' | 'light', string> = {
-  dark: '#0a0a0b',
-  light: '#f7f7f9',
+  dark: '#151615',
+  light: '#f7f6f2',
 }
 
 function systemTheme(): 'dark' | 'light' {

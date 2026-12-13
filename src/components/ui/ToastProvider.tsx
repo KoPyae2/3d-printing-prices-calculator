@@ -11,16 +11,17 @@ interface ToastItem {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([])
   const counter = useRef(0)
-  const timers = useRef<number[]>([])
+  const timers = useRef(new Set<number>())
 
   const show = useCallback((message: string, tone: ToastTone = 'default') => {
     counter.current += 1
     const id = counter.current
     setItems((current) => [...current.slice(-1), { id, message, tone }])
     const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
       setItems((current) => current.filter((item) => item.id !== id))
     }, 2400)
-    timers.current.push(timer)
+    timers.current.add(timer)
   }, [])
 
   useEffect(
@@ -38,7 +39,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="toast-layer" role="status" aria-live="polite">
         {items.map((item) => (
           <div key={item.id} className="toast" data-tone={item.tone}>
-            <Icon name={item.tone === 'danger' ? 'alert' : item.tone === 'success' ? 'check' : 'info'} size={15} />
+            <Icon
+              name={item.tone === 'danger' ? 'alert' : item.tone === 'success' ? 'check' : 'info'}
+              size={15}
+            />
             <span>{item.message}</span>
           </div>
         ))}

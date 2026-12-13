@@ -15,7 +15,6 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     if (window.location.hash !== initial.path) {
       window.history.replaceState(null, '', initial.path)
     }
-    setRoute(initial)
 
     const handleChange = () => {
       setRoute(parsePath(window.location.hash))

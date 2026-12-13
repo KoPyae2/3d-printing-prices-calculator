@@ -1,88 +1,48 @@
-# PolyCrafy
+# PolyCrafy Calculator
 
-A price calculator for a 3D printing shop in Myanmar. Built as an offline-first
-PWA that installs to the home screen and works without a connection.
+3D ပရင့်အတွက် ရောင်းဈေး၊ ကုန်ကျငွေနဲ့ ခန့်မှန်းအမြတ်ကို တွက်နိုင်တဲ့ PWA ဖြစ်ပါတယ်။ ဘရောက်ဇာမှာ အရင်ဆုံး အင်တာနက်နဲ့ ဖွင့်ပြီး အက်ပ်ဖိုင်တွေ သိမ်းပြီးရင် အော့ဖ်လိုင်းပါ သုံးနိုင်ပါတယ်။
 
-## How the price is built
+## ဈေးတွက်နည်း
 
-The calculation follows what a small FDM shop actually pays for, in MMK:
+၁။ **Filament** မှာ ကြိုးအမျိုးအစား ရွေးပါ။ **All-in cost for 1 kg** မှာ ဝယ်ယူစဉ် ပေးခဲ့တဲ့ ပို့ခ၊ သယ်ယူခနဲ့ ငွေလွှဲခပါပြီးသား ကြိုး ၁ ကီလိုရဲ့ စုစုပေါင်းဝယ်ရင်းကို ဖြည့်ပါ။ `40k`၊ `40,000`၊ `၄၀,၀၀၀` အားလုံးကို တစ်ဂရမ် ၄၀ ကျပ်အဖြစ် တွက်ပါတယ်။ ဝယ်ရင်းပြောင်းရင် ရောင်းဈေး မပြောင်းပါဘူး။ ဝယ်ရင်းမသိရင် အလွတ်ထားပါ။ ကုန်ကျငွေနဲ့ အမြတ်ကို ချန်ထားပေးပါမယ်။
 
+၂။ **Edit filaments** မှာ ကြိုးအသစ်ထည့်နိုင်ပြီး **Selling price per gram** မှာ ဖောက်သည်ကို ကောက်မယ့် တစ်ဂရမ်ရောင်းဈေး သတ်မှတ်နိုင်ပါတယ်။
+
+၃။ **Per piece** မှာ တစ်ခုစာ အလေးချိန်နဲ့ ပရင့်ချိန်ကို ထည့်ပါ။ အရေအတွက်နဲ့ မြှောက်တွက်ပေးပါတယ်။ **Whole plate** မှာ ပရင့်ပြားတစ်ပြားလုံးစာ ဂရမ်နဲ့ အချိန်ထည့်ရင် ထပ်မမြှောက်ဘဲ တစ်ခုချင်းဈေးတွက်ရာမှာသာ အရေအတွက်ကို သုံးပါတယ်။ Slicer က ပြထားတဲ့ support နဲ့ purge ပါပြီးသား ဂရမ်ကို အသုံးပြုပါ။
+
+၄။ **CAD design fee** မှာ ဒီဇိုင်းခနဲ့ ကိုယ့်လုပ်အားကုန်ကျစရိတ်ကို တစ်ကြိမ်စာ ဖြည့်ပါ။ ပရင့်မထုတ်ဘဲ ဒီဇိုင်းသီးသန့်ဆိုရင် **Design only** ကို ရွေးပါ။ **Add-ons** မှာ ထုပ်ပိုးပစ္စည်း၊ အချောသတ်ခ စတာတွေကို တစ်ခုချင်း ထည့်နိုင်ပါတယ်။ တစ်ခုချင်းစီရဲ့ ရောင်းဈေးနဲ့ ဝယ်ရင်းကို သက်ဆိုင်ရာ **Qty** နဲ့ပဲ မြှောက်ပါတယ်။ မကြာခဏသုံးမယ့် နှုန်းထားတွေကို **Settings → CAD & add-ons** မှာ သိမ်းထားနိုင်ပါတယ်။ အဲဒီနှုန်းထားပြောင်းရင် နောက်တစ်ကြိမ် ရွေးတဲ့အခါမှ ဈေးသစ်နဲ့ တွက်ပေးပါမယ်။
+
+၅။ **Extras & delivery** မှာ အပေါ်က အကွက်တွေထဲ မပါသေးတဲ့ တစ်ကြိမ်စာ ကြေးနဲ့ တကယ်ကုန်ကျငွေကို ဖြည့်ပါ။ ဖောက်သည်ထံ အချောထည်ပို့ခကို **Delivery charge** မှာ ဖြည့်ပါ။ ဆိုင်က စိုက်ရတဲ့ ပို့ခကွာရင် **Your delivery cost** မှာ ပြင်ပါ။ ကြိုးဝယ်တုန်းက ပို့ခကို ဒီမှာ ထပ်မထည့်ပါနဲ့။
+
+၆။ **Settings → Pricing** မှာ စက်ခ၊ မီးဖိုး၊ အလေအလွင့်၊ အနည်းဆုံးဈေးနဲ့ ဈေးညှိနှုန်းတွေ သတ်မှတ်နိုင်ပါတယ်။ **Your running cost per hour** ကို မပြင်ရသေးရင် စက်ခနဲ့ မီးဖိုးရောင်းနှုန်းပေါင်းကိုပဲ ခန့်မှန်းကုန်ကျစရိတ်အဖြစ် ယူထားပါတယ်။ သင့်စက်ရဲ့ တကယ်ကုန်ကျတဲ့ တစ်နာရီစာ မီးဖိုးနဲ့ စက်တန်ဖိုးလျော့ငွေကို ပေါင်းပြီး ပြင်နိုင်ပါတယ်။
+
+**Client price** က ဖောက်သည်ကို ကောက်မယ့်ရောင်းဈေး၊ **My cost** က ဆိုင်ရဲ့ ကုန်ကျငွေ ဖြစ်ပါတယ်။ ဒီဇိုင်းခ၊ အပိုပစ္စည်းနဲ့ အပိုကြေးတွေကို ထည့်ပြီးမှ အနည်းဆုံးဈေးနဲ့ ဈေးညှိနှုန်းကို သုံးပါတယ်။ ပို့ခကို နောက်ဆုံးမှ ပေါင်းပါတယ်။ ဒီဇိုင်းနဲ့ အပိုပစ္စည်းအတွက် ကိုယ့်ကုန်ကျငွေကို မဖြည့်ရင် သုညအဖြစ်ယူတဲ့အတွက် **Est. profit** ပိုများနေနိုင်ပါတယ်။
+
+## ဘောက်ချာပုံထုတ်နည်း
+
+**Invoice / Voucher** ကိုနှိပ်ပြီး စာရွက်အမျိုးအစား ရွေးပါ။ ဖောက်သည်အမည်၊ ပစ္စည်းအမည်၊ ကြိုတင်ရငွေနဲ့ မှတ်ချက်တွေ ဖြည့်နိုင်ပါတယ်။ **Shop details** ထဲက ဆိုင်အချက်အလက်တွေကိုပဲ နောက်တစ်ကြိမ်အတွက် သိမ်းပါတယ်။ **Save PNG** နဲ့ ဖိုင်ယူပြီးမှ စာမျက်နှာက ထွက်ပါ။ ဘောက်ချာမှာ ဖောက်သည်ကျသင့်ငွေ၊ ပေးပြီးငွေနဲ့ လက်ကျန်ပဲ ပါပြီး ဆိုင်ဝယ်ရင်းနဲ့ အမြတ် မပါပါဘူး။ အော်ဒါမှတ်တမ်း မသိမ်းပါဘူး။
+
+## နမူနာ
+
+အသစ်စတင်သုံးချိန် PLA ရောင်းဈေး ၁၅၀ ကျပ်/ဂရမ်၊ ဝယ်ရင်း ၄၀,၀၀၀ ကျပ်/ကီလို၊ အလေအလွင့် ၅%၊ စက်ခနဲ့ မီးဖိုးပေါင်း တစ်နာရီ ၂,၀၀၀ ကျပ်ကို နမူနာသတ်မှတ်ထားပါတယ်။ ကိုယ့်ဆိုင်နှုန်းအတိုင်း ပြင်ပါ။
+
+- ၁၀၀ ဂရမ်၊ ၅ နာရီ၊ အပိုစရိတ်မရှိရင် ရောင်းဈေးက ၁၅,၀၀၀ + ၇၅၀ + ၁၀,၀၀၀ = ၂၅,၇၅၀ ကျပ် ဖြစ်ပါတယ်။ အနည်းဆုံးဈေးကို စစ်ပြီး ၅၀၀ စီ အပေါ်ယူရင် **၂၆,၀၀၀ ကျပ်** ရပါတယ်။ အချောထည်ပို့ခရှိရင် ဈေးညှိပြီးမှ ပေါင်းပါတယ်။
+- ဝယ်ရင်းနဲ့တွက်တဲ့ ခန့်မှန်းကုန်ကျငွေက ၄,၀၀၀ + ၂၀၀ + ၁၀,၀၀၀ = **၁၄,၂၀၀ ကျပ်** ဖြစ်ပါတယ်။ အမြတ် **၁၁,၈၀၀ ကျပ်** ကို ရောင်းဈေးနဲ့ စားပြီး ၁၀၀ မြှောက်ရင် အမြတ်ရာခိုင်နှုန်း **၄၅.၃၈%** ရပါတယ်။
+
+## ဒေတာနဲ့ အရန်သိမ်းခြင်း
+
+**Reset** က လက်ရှိတွက်ချက်မှုကိုပဲ ရှင်းပါတယ်။ ကြိုးဈေးနဲ့ နှုန်းထားတွေကို ဘရောက်ဇာထဲမှာ သိမ်းပါတယ်။ စက်ပြောင်းရင် **Settings → Backup → Back up** နဲ့ အရန်ဖိုင်ယူပြီး **Restore file** နဲ့ ပြန်ထည့်ပါ။ ပြန်ထည့်တဲ့အခါ လက်ရှိနှုန်းထားနဲ့ တွက်ချက်မှုကို အစားထိုးပါမယ်။
+
+ဗားရှင်းဟောင်းက ဈေးနှုန်းနဲ့ ကြိုးအမျိုးအစားတွေကို အက်ပ်အသစ်က သီးခြားကူးယူပါတယ်။ အရင်က ရွေးခဲ့တဲ့ ပရင်တာရှိရင် တစ်နာရီစာ ကုန်ကျနှုန်းအဖြစ် ပြောင်းယူပါတယ်။ အော်ဒါစာရင်းဟောင်းကို ဗားရှင်းအသစ်မှာ ဖွင့်လို့မရတော့ပါဘူး။ အဟောင်းရဲ့ မူလဒေတာကို မဖျက်ပါဘူး။ ဗားရှင်းအသစ်ရဲ့ အရန်ဖိုင်ထဲမှာ အော်ဒါဟောင်းတွေ မပါလို့ အရင်အရန်ဖိုင်တွေကို ဆက်သိမ်းထားပါ။ ဘရောက်ဇာဒေတာရှင်းရင် ဗားရှင်းနှစ်ခုလုံးရဲ့ စက်တွင်းဒေတာ ပျောက်နိုင်ပါတယ်။
+
+## တည်ဆောက်ခြင်းနဲ့ စမ်းသပ်ခြင်း
+
+Node.js ၂၄ သုံးပါ။ အော့ဖ်လိုင်းသုံးဖို့ HTTPS ဒါမှမဟုတ် localhost လိုပါတယ်။
+
+```sh
+npm ci
+npm run check
+npx playwright install --only-shell chromium webkit
+npm run test:browser -- --webkit
+npm run preview
 ```
-filament    = weight (g) × quantity × (spool price ÷ spool weight)
-waste       = filament × waste %
-machine     = printing hours × (machine per hour + electricity per hour)
-electricity = (printer watts ÷ 1000) × tariff per kWh
-setup       = setup minutes ÷ 60 × your hourly rate     (once per quote)
-extras      = Σ add-on price × quantity
-design      = selected design fee                       (once per quote)
-cost        = filament + waste + machine + setup + extras + design
-price       = cost + profit %
-total       = max(price, minimum charge), then rounded
-```
-
-Printing hours scale with quantity because five copies really do take five times
-as long. Setup time is charged once, because the plate is prepared once.
-
-Rounding supports three modes: always up (the default, matching how counter
-prices are quoted), nearest, and exact.
-
-### Default values
-
-| Setting | Default | Why |
-| --- | --- | --- |
-| PLA spool | 38,000 MMK / 1 kg | Street price; works out at 38 MMK per gram |
-| Electricity | 200 MMK/kWh at 120 W | About 24 MMK per printing hour |
-| Machine | 400 MMK/hour | Nozzles, wear and upkeep |
-| Your time | 3,000 MMK/hour | Setup and handling |
-| Setup | 15 minutes | Slicing, plate prep, removal |
-| Waste | 5% | Failed prints and purge |
-| Profit | 40% | On the full cost, not one line |
-| Minimum charge | 5,000 MMK | Nothing is quoted below this |
-| Rounding | Up to 500 MMK | Reads like a counter price |
-
-A 100 g part with five hours of printing comes out around 18,500 MMK, which is
-about 92 MMK per gram. Every figure is editable in Settings, so the app follows
-your shop rather than the other way round.
-
-## Screens
-
-- **Calculate** — filament, weight, quantity, print time, design fee, extras.
-  Live total pinned at the top, full cost breakdown underneath.
-- **Quotes** — searchable history with sorting, detail, duplicate, re-price and
-  text voucher sharing.
-- **Settings** — studio profile, costs and profit, filaments, design fees,
-  extras, appearance, backup and restore.
-
-## Notes for phones
-
-The viewport is locked, so the page never zooms or bounces sideways. Every
-input is 16 px, which stops iOS Safari zooming when a field is focused. Editors
-open inline under the row being edited rather than in a sheet, so the keyboard
-never covers the fields.
-
-## Stack
-
-React 19, TypeScript (strict), Vite 7, vite-plugin-pwa. No runtime dependencies
-beyond React. Plain CSS with design tokens, inline SVG icons, a hash router and a
-small `useSyncExternalStore` store persisted to localStorage.
-
-## Commands
-
-```bash
-npm install
-npm run dev       # local development
-npm test          # pricing and migration tests (node --test)
-npm run lint
-npm run build     # typecheck + production build
-npm run preview   # serve the built PWA, including the service worker
-```
-
-The service worker is only active in the built app, so test offline behaviour
-with `npm run preview`.
-
-## Upgrading from the first version
-
-Settings saved by the earlier price-per-gram model are migrated on load:
-filament prices become spool prices, and old rate fields map onto the new ones.
-Quotes saved under the old model keep the exact total that was agreed with the
-customer and are marked as older quotes in the app. Nothing is repriced.

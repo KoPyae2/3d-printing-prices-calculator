@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { clamp, parseNumber } from '../../lib/money.ts'
+import { useId, useRef, useState } from 'react'
+import { readNumber } from '../../lib/money.ts'
 import { Field } from './Field.tsx'
 
 interface NumberFieldProps {
@@ -15,6 +15,7 @@ interface NumberFieldProps {
   error?: string | null
   integer?: boolean
   autoFocus?: boolean
+  grouped?: boolean
   inputMode?: 'decimal' | 'numeric'
 }
 
@@ -35,37 +36,47 @@ export function NumberField({
   max = 1_000_000_000,
   step = 1,
   suffix,
-  placeholder,
+  placeholder = '0',
   hint,
   error,
   integer = false,
   autoFocus = false,
-  inputMode = 'decimal',
+  grouped = false,
+  inputMode = integer ? 'numeric' : 'decimal',
 }: NumberFieldProps) {
   const id = useId()
-  const [raw, setRaw] = useState(() => toRaw(value))
-  const focused = useRef(false)
-
-  useEffect(() => {
-    if (!focused.current) setRaw(toRaw(value))
-  }, [value])
-
+  const formatted =
+    grouped && value ? value.toLocaleString('en-US', { maximumFractionDigits: 6 }) : toRaw(value)
+  const [raw, setRaw] = useState<string | null>(null)
+  const beforeEdit = useRef(value)
+  const [problem, setProblem] = useState('')
   const commit = (next: string) => {
     setRaw(next)
-    const parsed = parseNumber(next)
-    onChange(clamp(integer ? Math.round(parsed) : parsed, min, max))
+    const n =
+      grouped && /^[0-9၀-၉]+([.][0-9၀-၉]+)?[kK]$/.test(next)
+        ? (readNumber(next.slice(0, -1)) ?? 0) * 1000
+        : readNumber(next)
+    if (n === null || n > max || (next !== '' && n < min) || (integer && !Number.isInteger(n))) {
+      setProblem(
+        integer ? `Use a whole number from ${min} to ${max}.` : `Enter a number from ${min} to ${max}.`,
+      )
+      return
+    }
+    setProblem('')
+    onChange(Math.max(min, n))
   }
 
   const blur = () => {
-    focused.current = false
-    const parsed = clamp(integer ? Math.round(parseNumber(raw)) : parseNumber(raw), min, max)
-    setRaw(toRaw(parsed))
-    onChange(parsed)
+    setRaw(null)
+    if (problem) {
+      if (value !== beforeEdit.current) onChange(beforeEdit.current)
+      setProblem('Invalid entry. Previous value restored.')
+    }
   }
 
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={error}>
-      <div className="input-wrap" data-invalid={error ? 'true' : undefined}>
+    <Field label={label} htmlFor={id} hint={hint} error={error || problem}>
+      <div className="input-wrap" data-invalid={error || problem ? 'true' : undefined}>
         <input
           id={id}
           className="input"
@@ -73,10 +84,13 @@ export function NumberField({
           autoComplete="off"
           autoFocus={autoFocus}
           placeholder={placeholder}
+          aria-invalid={!!(error || problem)}
           step={step}
-          value={raw}
-          onFocus={() => {
-            focused.current = true
+          value={raw ?? formatted}
+          onFocus={(event) => {
+            beforeEdit.current = value
+            if (grouped) event.currentTarget.select()
+            setProblem('')
           }}
           onChange={(event) => commit(event.target.value)}
           onBlur={blur}

@@ -1,6 +1,10 @@
 /** Downloads a JSON payload as a file. Revokes the object URL afterwards. */
 export function downloadJson(filename: string, payload: unknown): void {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  downloadJsonText(filename, JSON.stringify(payload))
+}
+
+export function downloadJsonText(filename: string, text: string): void {
+  const blob = new Blob([text], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
@@ -21,7 +25,7 @@ export function todayStamp(): string {
 
 export class FileTooLargeError extends Error {
   constructor() {
-    super('That file is larger than 1 MB.')
+    super('That file is larger than 16 MB.')
     this.name = 'FileTooLargeError'
   }
 }

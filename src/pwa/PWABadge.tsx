@@ -1,3 +1,4 @@
+import { persistNow } from '../store/store.ts'
 import { useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Icon } from '../components/icons/Icons.tsx'
@@ -23,7 +24,13 @@ export function PWABadge() {
     <div className="update-toast" role="status" aria-live="polite">
       <Icon name="refresh" size={15} />
       <span className="update-text">New version ready</span>
-      <button type="button" className="update-action" onClick={() => void updateServiceWorker(true)}>
+      <button
+        type="button"
+        className="update-action"
+        onClick={() => {
+          if (persistNow()) void updateServiceWorker(true)
+        }}
+      >
         Reload
       </button>
       <button

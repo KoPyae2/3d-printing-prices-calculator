@@ -3,45 +3,20 @@ import { updateRates } from '../../store/actions.ts'
 import { SettingsSectionLayout } from './SettingsSectionLayout.tsx'
 import { NumberField } from '../../components/ui/NumberField.tsx'
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx'
-import { Icon } from '../../components/icons/Icons.tsx'
-import { calculateQuote, electricityPerHour } from '../../lib/pricing.ts'
 import { formatAmount } from '../../lib/money.ts'
 import { ROUNDING_MODE_LABEL, ROUNDING_MODES, type RoundingMode } from '../../lib/types.ts'
-import { EMPTY_QUOTE_INPUT } from '../../lib/types.ts'
 
 const ROUND_SEGMENTS = ROUNDING_MODES.map((value) => ({ value, label: ROUNDING_MODE_LABEL[value] }))
 
 export function RatesSection() {
   const rates = useAppStore((s) => s.rates)
-  const profile = useAppStore((s) => s.profile)
-  const filaments = useAppStore((s) => s.filaments)
-  const cadTiers = useAppStore((s) => s.cadTiers)
-  const addons = useAppStore((s) => s.addons)
-  const symbol = profile.currencySymbol || profile.currencyCode
-
-  const electric = electricityPerHour(rates)
-
-  const hourlyCombined = electric + rates.machinePerHour
-
-  const sample = calculateQuote(
-    {
-      ...EMPTY_QUOTE_INPUT,
-      filamentId: filaments[0]?.id ?? '',
-      weightG: 100,
-      quantity: 1,
-      printHoursPerUnit: 2,
-    },
-    { rates, filaments, cadTiers, addons },
-  )
-
+  const symbol = useAppStore((s) => s.unit)
+  const hourlyCombined = rates.electricityPerHour + rates.machinePerHour
   return (
-    <SettingsSectionLayout
-      title="Operation costs & rounding"
-      subtitle="Machine & electricity hourly rates, waste allowance, setup fee, and rounding."
-    >
+    <SettingsSectionLayout title="Pricing" subtitle="Selling rates and your running costs.">
       <section className="group">
         <header className="group-head">
-          <h2 className="group-title">Machine & electricity (per hour)</h2>
+          <h2 className="group-title">Customer hourly rates</h2>
         </header>
         <div className="group-body">
           <div className="grid-2">
@@ -54,7 +29,6 @@ export function RatesSection() {
               max={1_000_000}
               step={100}
               integer
-              hint="Direct hourly electricity rate."
             />
             <NumberField
               label="Machine per hour"
@@ -65,12 +39,26 @@ export function RatesSection() {
               max={1_000_000}
               step={100}
               integer
-              hint="Machine usage, wear & maintenance."
             />
           </div>
-          <p className="field-hint" style={{ marginTop: 'var(--s-3)' }}>
-            Combined hourly rate: <strong>{formatAmount(hourlyCombined)} {symbol}/hr</strong> (e.g. 2 hours = {formatAmount(hourlyCombined * 2)} {symbol}).
-          </p>
+          <div className="split">
+            <p className="field-hint">
+              Combined selling rate · {formatAmount(hourlyCombined)} {symbol}/h
+            </p>
+          </div>
+          <NumberField
+            label="Your running cost per hour"
+            suffix={symbol}
+            value={rates.operatingCostPerHour ?? hourlyCombined}
+            max={1e10}
+            onChange={(operatingCostPerHour) => updateRates({ operatingCostPerHour })}
+            hint="Actual machine wear and electricity combined. Used only for profit."
+          />
+          {rates.operatingCostPerHour !== undefined && (
+            <button className="text-link" onClick={() => updateRates({ operatingCostPerHour: undefined })}>
+              Use combined selling rate
+            </button>
+          )}
         </div>
       </section>
 
@@ -81,7 +69,7 @@ export function RatesSection() {
         <div className="group-body">
           <div className="grid-2">
             <NumberField
-              label="Waste & failed prints"
+              label="Waste allowance"
               value={rates.wastePct}
               onChange={(value) => updateRates({ wastePct: value })}
               suffix="%"
@@ -89,7 +77,7 @@ export function RatesSection() {
               max={100}
               step={1}
               integer
-              hint="Added to operation cost as % of filament."
+              hint="Applied to filament only."
             />
             <NumberField
               label="Setup & handling fee"
@@ -100,7 +88,7 @@ export function RatesSection() {
               max={10_000_000}
               step={500}
               integer
-              hint="Flat per-order fee. Set 0 if not needed."
+              hint="Once per print job."
             />
           </div>
         </div>
@@ -120,10 +108,10 @@ export function RatesSection() {
             max={10_000_000}
             step={500}
             integer
-            hint="No job is quoted below this. Set 0 to turn it off."
+            hint="Applies before delivery. Use 0 to disable."
           />
           <NumberField
-            label="Round to the nearest"
+            label="Rounding increment"
             value={rates.roundingStep}
             onChange={(value) => updateRates({ roundingStep: value })}
             suffix={symbol}
@@ -141,16 +129,6 @@ export function RatesSection() {
           />
         </div>
       </section>
-
-      <div className="notice">
-        <Icon name="info" size={15} />
-        <span>
-          Example: a 100 g part with 2 hours of printing: Filament ={' '}
-          <strong>{formatAmount(sample.materialCost)} {symbol}</strong> + Operation ={' '}
-          <strong>{formatAmount(sample.operationCost)} {symbol}</strong> → Total{' '}
-          <strong>{formatAmount(sample.total)} {symbol}</strong>.
-        </span>
-      </div>
     </SettingsSectionLayout>
   )
 }

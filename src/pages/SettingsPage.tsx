@@ -1,174 +1,125 @@
-import { useAppStore } from '../store/store.ts'
-import { updatePreferences } from '../store/actions.ts'
+import { useState } from 'react'
+import { version } from '../../package.json'
 import { useRouter } from '../router/useRouter.ts'
-import { settingsPath, type SettingsSection } from '../router/routes.ts'
-import { Icon, type IconName } from '../components/icons/Icons.tsx'
+import { useAppStore, useRecoveryData, commitState } from '../store/store.ts'
+import { updateTheme } from '../store/actions.ts'
+import { Icon } from '../components/icons/Icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx'
 import { SegmentedControl } from '../components/ui/SegmentedControl.tsx'
+import { downloadJson, downloadJsonText, pickJsonFile, readTextFile, todayStamp } from '../lib/files.ts'
+import { buildBackup, parseBackup, MAX_IMPORT_BYTES } from '../lib/validate.ts'
 import { formatAmount } from '../lib/money.ts'
-import { buildConfigBundle } from '../lib/validate.ts'
-import { downloadJson, todayStamp } from '../lib/files.ts'
 import { useToast } from '../hooks/useToast.ts'
-import type { ThemePreference } from '../lib/types.ts'
-
-interface HubRow {
-  section: SettingsSection
-  icon: IconName
-  title: string
-  subtitle: string
-  badge?: string
-}
-
-const THEME_SEGMENTS: { value: ThemePreference; label: string }[] = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
-  { value: 'system', label: 'System' },
-]
+import type { AppState } from '../lib/types.ts'
 
 export function SettingsPage() {
-  const { navigate } = useRouter()
-  const { show } = useToast()
   const state = useAppStore((s) => s)
-  const { filaments, cadTiers, addons, rates, profile, preferences } = state
-  const symbol = profile.currencySymbol || profile.currencyCode || 'MMK'
+  const { rates, filaments, unit, theme } = state
+  const { navigate } = useRouter()
+  const recovery = useRecoveryData()
+  const { show } = useToast()
+  const [pending, setPending] = useState<AppState | null>(null)
 
-  const quickExport = () => {
-    downloadJson(`polycrafy-settings-${todayStamp()}.json`, buildConfigBundle(state, state.preferences))
-    show('Settings exported (.json)', 'success')
+  async function restore() {
+    try {
+      const file = await pickJsonFile()
+      if (file) setPending(parseBackup(await readTextFile(file, MAX_IMPORT_BYTES)))
+    } catch (e) {
+      show(
+        e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Choose a valid calculator backup.',
+        'danger',
+      )
+    }
   }
-
-  const groups: { label: string; rows: HubRow[] }[] = [
-    {
-      label: 'Shop & Pricing',
-      rows: [
-        {
-          section: 'rates',
-          icon: 'settings',
-          title: 'Operation costs & rounding',
-          subtitle: `Electricity, machine wear, waste % & setup fee`,
-          badge: `${formatAmount(rates.electricityPerHour + rates.machinePerHour)} ${symbol}/hr`,
-        },
-        {
-          section: 'studio',
-          icon: 'sparkles',
-          title: 'Studio & voucher branding',
-          subtitle: 'Shop name, phone, address, currency & voucher footer',
-          badge: profile.studioName || 'PolyCrafy',
-        },
-      ],
-    },
-    {
-      label: 'Catalog',
-      rows: [
-        {
-          section: 'filaments',
-          icon: 'layers',
-          title: 'Filaments',
-          subtitle: 'Direct 1g selling price (with filament profit included)',
-          badge: `${filaments.length} types`,
-        },
-        {
-          section: 'design',
-          icon: 'cube',
-          title: 'CAD & design fees',
-          subtitle: 'Flat service tiers for 3D modelling and STL repair',
-          badge: `${cadTiers.length} tiers`,
-        },
-        {
-          section: 'addons',
-          icon: 'box',
-          title: 'Extras & packaging',
-          subtitle: 'Packaging, post-processing and hardware add-ons',
-          badge: `${addons.length} items`,
-        },
-      ],
-    },
-    {
-      label: 'Data & App',
-      rows: [
-        {
-          section: 'data',
-          icon: 'download',
-          title: 'Backup, export & import',
-          subtitle: 'Save or restore all settings via JSON file',
-          badge: 'JSON',
-        },
-        {
-          section: 'about',
-          icon: 'info',
-          title: 'About & offline app',
-          subtitle: `Min charge ${formatAmount(rates.minimumCharge)} ${symbol} · PWA status`,
-        },
-      ],
-    },
-  ]
-
   return (
     <div className="studio-page settings-hub">
-      <header className="studio-header">
-        <div>
-          <span className="eyebrow">STUDIO CONFIGURATION</span>
-          <h1 className="page-title">Settings</h1>
-        </div>
-        <div className="page-head-actions">
-          <Button variant="secondary" size="sm" onClick={quickExport} icon={<Icon name="download" size={14} />}>
-            Export JSON
-          </Button>
-          <Button
-            variant="accent"
-            size="sm"
-            onClick={() => navigate(settingsPath('data'))}
-            icon={<Icon name="upload" size={14} />}
-          >
-            Import
-          </Button>
-        </div>
-      </header>
-
-      <div className="stack">
-        {groups.map((group) => (
-          <section key={group.label} className="panel">
-            <header className="panel-head">
-              <h2 className="panel-title">{group.label}</h2>
-            </header>
-            <div className="list">
-              {group.rows.map((row) => (
-                <button
-                  key={row.section}
-                  type="button"
-                  className="nav-row"
-                  onClick={() => navigate(settingsPath(row.section))}
-                >
-                  <span className="nav-icon" aria-hidden="true">
-                    <Icon name={row.icon} size={17} />
-                  </span>
-                  <span className="list-main">
-                    <span className="list-title">{row.title}</span>
-                    <span className="list-sub">{row.subtitle}</span>
-                  </span>
-                  {row.badge ? <span className="nav-badge">{row.badge}</span> : null}
-                  <Icon name="chevronRight" size={15} className="nav-chev" />
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-
-        <section className="panel">
-          <header className="panel-head">
-            <h2 className="panel-title">Appearance</h2>
-            <span className="panel-meta">Theme</span>
-          </header>
-          <div className="panel-body">
-            <SegmentedControl
-              value={preferences.theme}
-              segments={THEME_SEGMENTS}
-              onChange={(value) => updatePreferences({ theme: value })}
-              label="Appearance theme"
-            />
-          </div>
-        </section>
+      <h1 className="page-title">Settings</h1>
+      <div className="group">
+        <button className="nav-row" onClick={() => navigate('#/settings/filaments')}>
+          <Icon name="layers" />
+          <span className="list-main">
+            <span className="list-title">Filaments</span>
+            <span className="list-sub">Cost per kg and selling price per gram</span>
+          </span>
+          <span className="nav-badge">{filaments.length}</span>
+          <Icon name="chevronRight" size={16} />
+        </button>
+        <button className="nav-row" onClick={() => navigate('#/settings/services')}>
+          <Icon name="box" />
+          <span className="list-main">
+            <span className="list-title">CAD &amp; add-ons</span>
+            <span className="list-sub">Preset prices and private costs</span>
+          </span>
+          <Icon name="chevronRight" size={16} />
+        </button>
+        <button className="nav-row" onClick={() => navigate('#/settings/rates')}>
+          <Icon name="clock" />
+          <span className="list-main">
+            <span className="list-title">Pricing</span>
+            <span className="list-sub">Machine, power, waste and rounding</span>
+          </span>
+          <span className="nav-badge">
+            {formatAmount(rates.machinePerHour + rates.electricityPerHour)} {unit}/h
+          </span>
+          <Icon name="chevronRight" size={16} />
+        </button>
       </div>
+      <div className="group group-body stack">
+        <h2>Appearance</h2>
+        <SegmentedControl
+          label="Appearance"
+          value={theme}
+          onChange={updateTheme}
+          segments={[
+            { label: 'Light', value: 'light' },
+            { label: 'Dark', value: 'dark' },
+            { label: 'System', value: 'system' },
+          ]}
+        />
+      </div>
+      <details className="group" open={recovery !== null}>
+        <summary>
+          Backup <Icon name="chevronDown" size={16} />
+        </summary>
+        <div className="group-body stack">
+          <p className="field-hint">
+            Prices and the current calculation are stored in this browser. Back them up before clearing site
+            data or switching devices.
+          </p>
+          {recovery !== null && (
+            <Button onClick={() => downloadJsonText('polycrafy-recovery.json', recovery)}>
+              Download original data
+            </Button>
+          )}
+          <div className="btn-row">
+            <Button
+              disabled={recovery !== null}
+              onClick={() => downloadJson('polycrafy-' + todayStamp() + '.json', buildBackup(state))}
+            >
+              Back up
+            </Button>
+            <Button onClick={restore}>Restore file</Button>
+          </div>
+        </div>
+      </details>
+      <p className="version">PolyCrafy · {version}</p>
+      <ConfirmDialog
+        open={!!pending}
+        title="Restore calculator?"
+        message={
+          'Replace your current calculation, rates, presets, studio details and filaments with the selected backup (' +
+          (pending?.filaments.length ?? 0) +
+          ' materials). Older backups import prices only.'
+        }
+        destructive
+        confirmLabel="Restore"
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          if (pending && commitState(pending, true)) show('Calculator restored', 'success')
+          setPending(null)
+        }}
+      />
     </div>
   )
 }

@@ -1,8 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { calculateQuote, costPerGram, electricityPerHour, validateQuoteInput } from '../src/lib/pricing.ts'
-import { applyRounding, ceilTo, formatHours, hoursFromParts, nearestTo, parseNumber, splitHours } from '../src/lib/money.ts'
-import type { Addon, CadTier, Rates } from '../src/lib/types.ts'
+import {
+  applyRounding,
+  ceilTo,
+  formatHours,
+  hoursFromParts,
+  nearestTo,
+  parseNumber,
+  splitHours,
+} from '../src/lib/money.ts'
+import type { Rates } from '../src/lib/types.ts'
 import { makeConfig, makeInput } from './helpers.ts'
 
 test('filament returns direct selling price per gram', () => {
@@ -19,8 +27,10 @@ test('material cost uses grams times direct per-gram price, with quantity', () =
   assert.equal(breakdown.materialCost, 12000)
 })
 
-test('waste & failed prints is added into operation cost, keeping filament cost pure', () => {
-  const config = makeConfig({ rates: { ...makeConfig().rates, wastePct: 10, electricityPerHour: 0, machinePerHour: 0 } })
+test('waste allowance is added into operation cost, keeping filament cost pure', () => {
+  const config = makeConfig({
+    rates: { ...makeConfig().rates, wastePct: 10, electricityPerHour: 0, machinePerHour: 0 },
+  })
   const breakdown = calculateQuote(makeInput({ filamentId: 'f1', weightG: 100, quantity: 1 }), config)
   assert.equal(breakdown.materialCost, 20000)
   assert.equal(breakdown.wasteCost, 2000)
@@ -48,7 +58,10 @@ test('machine wear and electricity both scale with printing hours inside operati
 test('setup & handling fee is charged once per quote inside operation cost', () => {
   const rates: Rates = { ...makeConfig().rates, setupFee: 1500, electricityPerHour: 0, machinePerHour: 0 }
   const one = calculateQuote(makeInput({ filamentId: 'f1', weightG: 10, quantity: 1 }), makeConfig({ rates }))
-  const five = calculateQuote(makeInput({ filamentId: 'f1', weightG: 10, quantity: 5 }), makeConfig({ rates }))
+  const five = calculateQuote(
+    makeInput({ filamentId: 'f1', weightG: 10, quantity: 5 }),
+    makeConfig({ rates }),
+  )
   assert.equal(one.setupCost, 1500)
   assert.equal(five.setupCost, 1500)
   assert.equal(five.operationCost, 1500)
@@ -91,29 +104,6 @@ test('the minimum charge lifts a cheap job and reports the difference', () => {
   const empty = calculateQuote(makeInput(), config)
   assert.equal(empty.minimumApplied, false)
   assert.equal(empty.total, 0)
-})
-
-test('add-ons charge price times quantity and ignore unknown or zero lines', () => {
-  const addons: Addon[] = [
-    { id: 'a1', name: 'Box', price: 1500, category: 'packaging' },
-    { id: 'a2', name: 'Wrap', price: 1000, category: 'packaging' },
-  ]
-  const breakdown = calculateQuote(
-    makeInput({ addons: [{ addonId: 'a1', qty: 2 }, { addonId: 'a2', qty: 0 }, { addonId: 'missing', qty: 3 }] }),
-    makeConfig({ addons }),
-  )
-  assert.equal(breakdown.addonsCost, 3000)
-  assert.equal(breakdown.addonLines.length, 1)
-})
-
-test('free design tier adds nothing, paid tier adds its fee once', () => {
-  const cadTiers: CadTier[] = [
-    { id: 'c0', name: 'Free STL', price: 0, note: '' },
-    { id: 'c1', name: 'Simple design', price: 15000, note: '' },
-  ]
-  const config = makeConfig({ cadTiers })
-  assert.equal(calculateQuote(makeInput({ cadTierId: 'c0' }), config).cadCost, 0)
-  assert.equal(calculateQuote(makeInput({ cadTierId: 'c1', quantity: 5 }), config).cadCost, 15000)
 })
 
 test('rounding supports up, nearest and exact', () => {
@@ -161,7 +151,10 @@ test('a full quote adds up and reports price per gram', () => {
 })
 
 test('an empty quote costs nothing, not even setup fee', () => {
-  const breakdown = calculateQuote(makeInput(), makeConfig({ rates: { ...makeConfig().rates, setupFee: 2000 } }))
+  const breakdown = calculateQuote(
+    makeInput(),
+    makeConfig({ rates: { ...makeConfig().rates, setupFee: 2000 } }),
+  )
   assert.equal(breakdown.setupCost, 0)
   assert.equal(breakdown.operationCost, 0)
   assert.equal(breakdown.rawTotal, 0)
@@ -170,12 +163,28 @@ test('an empty quote costs nothing, not even setup fee', () => {
   assert.equal(Number.isNaN(breakdown.pricePerGram), false)
 })
 
-test('validation requires filament, weight and quantity', () => {
+test('validation requires filament, weight, quantity and print time', () => {
   const config = makeConfig()
   assert.equal(validateQuoteInput(makeInput(), config.filaments), 'Choose a filament first.')
-  assert.equal(validateQuoteInput(makeInput({ filamentId: 'f1', weightG: 0 }), config.filaments), 'Enter the part weight in grams.')
-  assert.equal(validateQuoteInput(makeInput({ filamentId: 'f1', weightG: 5, quantity: 0 }), config.filaments), 'Quantity must be at least 1.')
-  assert.equal(validateQuoteInput(makeInput({ filamentId: 'f1', weightG: 5, quantity: 1 }), config.filaments), null)
+  assert.equal(
+    validateQuoteInput(makeInput({ filamentId: 'f1', weightG: 0 }), config.filaments),
+    'Enter the part weight in grams.',
+  )
+  assert.equal(
+    validateQuoteInput(makeInput({ filamentId: 'f1', weightG: 5, quantity: 0 }), config.filaments),
+    'Quantity must be at least 1.',
+  )
+  assert.match(
+    validateQuoteInput(makeInput({ filamentId: 'f1', weightG: 5 }), config.filaments) ?? '',
+    /time/,
+  )
+  assert.equal(
+    validateQuoteInput(
+      makeInput({ filamentId: 'f1', weightG: 5, quantity: 1, printHoursPerUnit: 1 }),
+      config.filaments,
+    ),
+    null,
+  )
 })
 
 test('number parsing tolerates separators and partial input', () => {

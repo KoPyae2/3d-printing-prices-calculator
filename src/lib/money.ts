@@ -28,12 +28,21 @@ export function formatRate(value: number): string {
  * Parses a user-typed number. Tolerates thousands separators, spaces and a
  * trailing decimal point while the user is still typing.
  */
+export function readNumber(raw: string): number | null {
+  if (typeof raw !== 'string') return null
+  const digits = raw.trim().replace(/[၀-၉]/g, (c) => String(c.charCodeAt(0) - 0x1040))
+  if (!digits) return 0
+  if (!/^-?(?:(?:[0-9]+|[0-9]{1,3}(?:[, _][0-9]{3})+)(?:[.][0-9]*)?|[.][0-9]+)$/.test(digits)) return null
+  const n = Number(digits.replace(/[ ,_]/g, ''))
+  return Number.isFinite(n) ? n : null
+}
+
 export function parseNumber(raw: string): number {
-  if (typeof raw !== 'string') return 0
-  const cleaned = raw.replace(/[\s,_]/g, '')
-  if (cleaned === '' || cleaned === '-' || cleaned === '.') return 0
-  const value = Number(cleaned)
-  return Number.isFinite(value) ? value : 0
+  return readNumber(raw) ?? 0
+}
+
+export function cents(n: number) {
+  return Math.round((n + Number.EPSILON) * 100) / 100
 }
 
 export function clamp(value: number, min: number, max: number): number {

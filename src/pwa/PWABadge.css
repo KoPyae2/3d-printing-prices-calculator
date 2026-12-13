@@ -1,7 +1,7 @@
 .update-toast {
   position: fixed;
   left: 50%;
-  bottom: calc(150px + env(safe-area-inset-bottom));
+  bottom: calc(24px + env(safe-area-inset-bottom));
   z-index: 85;
   display: flex;
   align-items: center;
@@ -25,7 +25,7 @@
   padding: 5px 10px;
   border-radius: var(--r-pill);
   background: var(--accent);
-  color: #fff;
+  color: var(--surface);
   font-weight: 600;
   font-size: var(--t-xs);
 }

@@ -1,153 +1,131 @@
-import type {
-  Addon,
-  AddonBreakdownLine,
-  AppState,
-  CadTier,
-  Filament,
-  Money,
-  PriceBreakdown,
-  QuoteInput,
-  Rates,
-} from './types.ts'
-import { applyRounding } from './money.ts'
+import type { AppState, Filament, QuoteInput, Rates } from './types.ts'
+import { applyRounding, cents } from './money.ts'
 
-export interface PricingConfig {
-  filaments: Filament[]
-  cadTiers: CadTier[]
-  addons: Addon[]
-  rates: Rates
+export type PricingConfig = Pick<AppState, 'filaments' | 'rates'>
+
+function nonnegative(value?: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : 0
 }
 
-/** Minimal slice of app state the calculator needs. */
-export type PricingSource = Pick<AppState, 'filaments' | 'cadTiers' | 'addons' | 'rates'>
-
-/**
- * Direct selling price of one gram of filament (profit included).
- */
-export function costPerGram(filament: Filament | undefined): number {
-  if (!filament) return 0
-  return sanitizeNonNegative(filament.pricePerGram)
+export function sanitizeQuantity(value: number): number {
+  return Math.max(1, Math.floor(nonnegative(value)))
 }
 
-/** Electricity cost of running the printer for one hour. */
+/** Legacy public name. This is the customer selling rate. */
+export function costPerGram(filament?: Filament): number {
+  return nonnegative(filament?.pricePerGram)
+}
+
 export function electricityPerHour(rates: Rates): number {
-  return sanitizeNonNegative(rates.electricityPerHour)
+  return nonnegative(rates.electricityPerHour)
 }
 
-/**
- * The quote, built from two main operational pillars:
- *
- *   filamentCost  = grams x pricePerGram (profit built into filament rate)
- *   operationCost = machine & electricity ((electricityPerHour + machinePerHour) x hours)
- *                 + waste & failed prints (filamentCost x wastePct%)
- *                 + setup & handling (flat setupFee when printing)
- *   add-ons       = sum of extras, design fee added once
- *   subtotal      = filamentCost + operationCost + addonsCost + cadCost
- *   rawTotal      = subtotal raised to minimumCharge if needed
- *   total         = rawTotal rounded for the counter (minus optional discount)
- */
-export function calculateQuote(input: QuoteInput, config: PricingConfig): PriceBreakdown {
-  const rates = config.rates
-  const quantity = sanitizeQuantity(input.quantity)
-  const weightPerPart = sanitizeNonNegative(input.weightG)
-  const hoursPerPart = sanitizeNonNegative(input.printHoursPerUnit)
-
+export function calculateQuote(input: QuoteInput, config: PricingConfig) {
+  const { rates } = config
+  const quantity = input.designOnly ? 1 : sanitizeQuantity(input.quantity)
+  const multiplier = input.designOnly ? 0 : input.mode === 'plate' ? 1 : quantity
+  const totalGrams = Number((nonnegative(input.weightG) * multiplier).toFixed(6))
+  const machineHours = nonnegative(input.printHoursPerUnit) * multiplier
   const filament = config.filaments.find((item) => item.id === input.filamentId)
   const perGram = costPerGram(filament)
-  const totalGrams = weightPerPart * quantity
-  const materialCost = totalGrams * perGram
-
-  const wastePct = sanitizeNonNegative(rates.wastePct)
-  const wasteCost = materialCost * (wastePct / 100)
-
-  const machineHours = hoursPerPart * quantity
+  const materialCost = cents(totalGrams * perGram)
+  const wasteRate = nonnegative(rates.wastePct) / 100
+  const wasteCost = cents(materialCost * wasteRate)
   const electricRate = electricityPerHour(rates)
-  const electricityCost = electricRate * machineHours
-  const wearCost = sanitizeNonNegative(rates.machinePerHour) * machineHours
-  const machineCost = electricityCost + wearCost
-
-  // Setup & handling fee only applies when something is actually being printed.
+  const electricityCost = cents(electricRate * machineHours)
+  const wearCost = cents(nonnegative(rates.machinePerHour) * machineHours)
+  const machineCost = cents(electricityCost + wearCost)
   const hasPrintWork = totalGrams > 0 || machineHours > 0
-  const setupCost = hasPrintWork ? sanitizeNonNegative(rates.setupFee) : 0
+  const setupCost = hasPrintWork ? cents(nonnegative(rates.setupFee)) : 0
+  const operationCost = cents(machineCost + wasteCost + setupCost)
 
-  const operationCost = machineCost + wasteCost + setupCost
-
-  const addonLines: AddonBreakdownLine[] = []
-  const seen = new Set<string>()
-  for (const selection of input.addons) {
-    const addon = config.addons.find((item) => item.id === selection.addonId)
-    if (!addon || seen.has(addon.id)) continue
-    const qty = Math.max(0, Math.floor(sanitizeNonNegative(selection.qty)))
-    if (qty === 0) continue
-    seen.add(addon.id)
-    addonLines.push({
-      addonId: addon.id,
-      name: addon.name,
+  const extraFee = cents(nonnegative(input.extraFee))
+  // CAD is per job. Each add-on has its own quantity, independent of print copies.
+  const cadFee = cents(nonnegative(input.cad?.price))
+  const cadCost = cents(nonnegative(input.cad?.cost))
+  const addons = (input.addons ?? []).map((item) => {
+    const qty = sanitizeQuantity(item.qty)
+    return {
+      name: item.name.trim() || 'Add-on',
       qty,
-      amount: sanitizeNonNegative(addon.price) * qty,
-    })
-  }
-  const addonsCost = addonLines.reduce((sum, line) => sum + line.amount, 0)
+      fee: cents(nonnegative(item.price) * qty),
+      cost: cents(nonnegative(item.cost) * qty),
+    }
+  })
+  const addonFee = cents(addons.reduce((sum, item) => sum + item.fee, 0))
+  const addonCost = cents(addons.reduce((sum, item) => sum + item.cost, 0))
+  const subtotal = cents(materialCost + operationCost + extraFee + cadFee + addonFee)
+  const floor = subtotal > 0 ? cents(nonnegative(rates.minimumCharge)) : 0
+  const rawTotal = Math.max(subtotal, floor)
+  const minimumChargeDelta = cents(rawTotal - subtotal)
+  const rounded = applyRounding(rawTotal, nonnegative(rates.roundingStep), rates.roundingMode)
+  const service = cents(Math.max(floor, rounded || rawTotal))
+  const roundingDelta = cents(service - rawTotal)
+  const deliveryFee = cents(nonnegative(input.deliveryFee))
+  const total = cents(service + deliveryFee)
 
-  const cadTier = input.cadTierId ? config.cadTiers.find((item) => item.id === input.cadTierId) : undefined
-  const cadCost = cadTier ? sanitizeNonNegative(cadTier.price) : 0
-
-  const subtotal = materialCost + operationCost + addonsCost + cadCost
-
-  const minimum = sanitizeNonNegative(rates.minimumCharge)
-  const minimumApplied = minimum > 0 && subtotal > 0 && subtotal < minimum
-  const rawTotal = minimumApplied ? minimum : subtotal
-  const minimumChargeDelta = minimumApplied ? minimum - subtotal : 0
-
-  const grossTotal = applyRounding(rawTotal, sanitizeNonNegative(rates.roundingStep), rates.roundingMode)
-  const roundedUpBy = Math.max(0, grossTotal - rawTotal)
-  const discountAmount = Math.min(grossTotal, sanitizeNonNegative(input.discount ?? 0))
-  const total = Math.max(0, grossTotal - discountAmount)
+  // The landed price already includes all inbound shipping and payment fees.
+  const buy = nonnegative(filament?.costPerKg)
+  const material = input.designOnly ? 0 : buy ? cents((totalGrams * buy) / 1000) : null
+  const waste = material === null ? null : cents(material * wasteRate)
+  const machine =
+    rates.operatingCostPerHour === undefined
+      ? machineCost
+      : cents(nonnegative(rates.operatingCostPerHour) * machineHours)
+  const delivery = cents(nonnegative(input.deliveryCost ?? deliveryFee))
+  const other = cents(nonnegative(input.otherCost))
+  const cost =
+    material === null
+      ? null
+      : cents(material + (waste ?? 0) + machine + delivery + other + cadCost + addonCost)
+  const profit = cost === null ? null : cents(total - cost)
+  const margin = profit === null || !total ? null : cents((profit * 100) / total)
 
   return {
     costPerGram: perGram,
     totalGrams,
     materialCost,
     machineHours,
-    electricityPerHour: electricRate,
     electricityCost,
     wearCost,
     machineCost,
     wasteCost,
     setupCost,
     operationCost,
-    addonsCost,
-    cadCost,
-    addonLines,
+    cadFee,
+    addons,
+    addonFee,
+    extraFee,
     subtotal,
-    minimumApplied,
+    minimumApplied: minimumChargeDelta > 0,
     minimumChargeDelta,
     rawTotal,
-    roundedUpBy,
-    grossTotal,
-    discountAmount,
+    roundingDelta,
+    deliveryFee,
     total,
-    perUnit: quantity > 0 ? total / quantity : 0,
+    perUnit: total / quantity,
     pricePerGram: totalGrams > 0 ? total / totalGrams : 0,
+    shop: { cadCost, addonCost, material, waste, machine, delivery, other, cost, profit, margin },
   }
 }
 
-/** A quote/invoice is ready once it has a filament, some weight, and a quantity. */
 export function validateQuoteInput(input: QuoteInput, filaments: Filament[]): string | null {
-  if (!input.filamentId || !filaments.some((item) => item.id === input.filamentId)) {
-    return 'Choose a filament first.'
-  }
-  if (!(input.weightG > 0)) return 'Enter the part weight in grams.'
-  if (!(input.quantity >= 1)) return 'Quantity must be at least 1.'
+  if (input.designOnly) return input.cad && input.cad.price > 0 ? null : 'Enter a CAD design fee.'
+  const filament = filaments.find((item) => item.id === input.filamentId)
+  if (!filament) return 'Choose a filament first.'
+  if (filament.needsReview || !(filament.pricePerGram > 0))
+    return 'Confirm the selling rate in Filaments before quoting.'
+  if (!Number.isFinite(input.weightG) || !(input.weightG > 0)) return 'Enter the part weight in grams.'
+  if (!Number.isInteger(input.quantity) || input.quantity < 1) return 'Quantity must be at least 1.'
+  if (!Number.isFinite(input.printHoursPerUnit) || input.printHoursPerUnit <= 0)
+    return 'Enter print time to include machine and power charges.'
   return null
 }
 
-export function sanitizeQuantity(value: number): number {
-  if (!Number.isFinite(value)) return 1
-  return Math.max(1, Math.floor(value))
-}
-
-function sanitizeNonNegative(value: number): Money {
-  if (!Number.isFinite(value) || value < 0) return 0
-  return value
+export function quoteError(state: AppState, quote: ReturnType<typeof calculateQuote>) {
+  if ([quote.total, quote.shop.cost].some((v) => v !== null && !Number.isSafeInteger(Math.round(v * 100))))
+    return 'Check the entered amounts.'
+  return (
+    validateQuoteInput(state.draft, state.filaments) || (quote.total > 0 ? null : 'Check the selling price.')
+  )
 }

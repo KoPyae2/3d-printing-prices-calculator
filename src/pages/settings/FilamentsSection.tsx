@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAppStore } from '../../store/store.ts'
+import { persistNow, useAppStore } from '../../store/store.ts'
 import { addFilament, removeFilament, updateFilament } from '../../store/actions.ts'
 import { useToast } from '../../hooks/useToast.ts'
 import { SettingsSectionLayout } from './SettingsSectionLayout.tsx'
@@ -7,236 +7,127 @@ import { Button } from '../../components/ui/Button.tsx'
 import { NumberField } from '../../components/ui/NumberField.tsx'
 import { TextField } from '../../components/ui/TextField.tsx'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.tsx'
-import { EmptyState } from '../../components/ui/EmptyState.tsx'
 import { Icon } from '../../components/icons/Icons.tsx'
 import { formatAmount } from '../../lib/money.ts'
-
-interface Draft {
-  id: string | null
-  name: string
-  brand: string
-  pricePerGram: number
-}
-
-const EMPTY: Draft = { id: null, name: '', brand: '', pricePerGram: 200 }
+import type { Filament } from '../../lib/types.ts'
 
 export function FilamentsSection() {
-  const filaments = useAppStore((s) => s.filaments)
-  const symbol = useAppStore((s) => s.profile.currencySymbol || s.profile.currencyCode)
+  const { filaments, unit } = useAppStore((s) => s)
   const { show } = useToast()
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
-
-  const openNew = () => setDraft({ ...EMPTY })
-  const openEdit = (id: string) => {
-    const filament = filaments.find((item) => item.id === id)
-    if (filament) setDraft({ ...filament })
-  }
-
-  const save = () => {
+  const [draft, setDraft] = useState<Filament | null>(null)
+  const [remove, setRemove] = useState('')
+  const edit = (change: Partial<Filament>) => setDraft((d) => (d ? { ...d, ...change } : null))
+  function save() {
     if (!draft) return
-    const name = draft.name.trim()
-    if (!name) {
-      show('Give the filament a name', 'danger')
-      return
-    }
-    if (draft.pricePerGram < 0) {
-      show('Enter a valid price per gram', 'danger')
-      return
-    }
-    const payload = {
-      name,
-      brand: draft.brand.trim(),
-      pricePerGram: draft.pricePerGram,
-    }
-    if (draft.id) {
-      updateFilament(draft.id, payload)
-      show('Filament saved', 'success')
-    } else {
-      addFilament(payload)
-      show('Filament added', 'success')
-    }
+    if (!draft.name.trim() || !draft.pricePerGram)
+      return show('Enter a material name and selling rate.', 'danger')
+    const item = { ...draft, name: draft.name.trim(), brand: draft.brand.trim(), needsReview: false }
+    if (item.id) updateFilament(item.id, item)
+    else addFilament({ ...item, id: undefined })
     setDraft(null)
+    if (persistNow()) show('Filament saved', 'success')
+    else show('Changes only in memory. Export a backup.', 'danger')
   }
-
+  const form = draft && (
+    <div className="editor stack">
+      <div className="grid-2">
+        <TextField
+          label="Material name"
+          value={draft.name}
+          maxLength={120}
+          onChange={(name) => edit({ name })}
+        />
+        <TextField label="Brand" value={draft.brand} maxLength={80} onChange={(brand) => edit({ brand })} />
+      </div>
+      <NumberField
+        label="All-in cost for 1 kg"
+        grouped
+        value={draft.costPerKg ?? 0}
+        onChange={(n) => edit({ costPerKg: n || undefined })}
+        max={1e8}
+        suffix={unit}
+        placeholder="e.g. 40,000"
+        hint="Include shipping and transaction fees once."
+      />
+      {draft.costPerKg ? (
+        <div className="notice">
+          Your cost · {formatAmount(draft.costPerKg / 1000)} {unit}/g
+        </div>
+      ) : null}
+      <NumberField
+        label="Selling price per gram"
+        value={draft.pricePerGram}
+        onChange={(pricePerGram) => edit({ pricePerGram })}
+        suffix={unit + '/g'}
+        max={1e6}
+        hint="Set your customer rate separately."
+      />
+      <div className="editor-foot">
+        <Button onClick={() => setDraft(null)}>Cancel</Button>
+        <Button variant="accent" onClick={save}>
+          Save filament
+        </Button>
+      </div>
+    </div>
+  )
   return (
     <SettingsSectionLayout
       title="Filaments"
-      subtitle="Set your 1g selling rate (including filament profit) for each material."
+      subtitle="Purchase and selling prices"
       actions={
-        <Button variant="accent" size="sm" onClick={openNew} icon={<Icon name="plus" size={14} />}>
+        <Button
+          variant="accent"
+          size="sm"
+          onClick={() => setDraft({ id: '', name: '', brand: '', pricePerGram: 0 })}
+          icon={<Icon name="plus" size={16} />}
+        >
           Add filament
         </Button>
       }
     >
-      {draft && !draft.id ? (
-        <div className="panel">
-          <header className="panel-head">
-            <h2 className="panel-title">New filament</h2>
-          </header>
-          <div className="editor">
-            <div className="grid-2">
-              <TextField
-                label="Material name"
-                value={draft.name}
-                onChange={(value) => setDraft({ ...draft, name: value })}
-                placeholder="PLA+"
-                maxLength={120}
-                autoFocus
-              />
-              <TextField
-                label="Brand"
-                value={draft.brand}
-                onChange={(value) => setDraft({ ...draft, brand: value })}
-                placeholder="eSun, Generic…"
-                maxLength={80}
-              />
+      {draft?.id === '' && <div className="panel">{form}</div>}
+      <div className="group">
+        {filaments.map((f) => (
+          <div key={f.id}>
+            <div className="list-row">
+              <button className="list-main" onClick={() => setDraft(f)}>
+                <span className="list-title">
+                  {f.name}
+                  {f.brand && f.brand !== 'Generic' ? ' · ' + f.brand : ''}
+                </span>
+                <span className="list-sub">
+                  {f.costPerKg
+                    ? formatAmount(f.costPerKg) + ' /kg · ' + formatAmount(f.costPerKg / 1000) + ' /g'
+                    : 'Cost not set'}
+                </span>
+              </button>
+              <span className="nav-badge">
+                {f.needsReview ? 'Review price' : formatAmount(f.pricePerGram) + ' ' + unit + '/g'}
+              </span>
+              <div className="list-actions">
+                <button className="icon-btn" aria-label={'Edit ' + f.name} onClick={() => setDraft(f)}>
+                  <Icon name="edit" size={16} />
+                </button>
+                <button className="icon-btn" aria-label={'Delete ' + f.name} onClick={() => setRemove(f.id)}>
+                  <Icon name="trash" size={16} />
+                </button>
+              </div>
             </div>
-            <NumberField
-              label="Selling price per 1g (profit included)"
-              value={draft.pricePerGram}
-              onChange={(value) => setDraft({ ...draft, pricePerGram: value })}
-              suffix={`${symbol}/g`}
-              min={0}
-              max={1_000_000}
-              step={10}
-              integer
-            />
-            <p className="field-hint">
-              {draft.pricePerGram > 0
-                ? `Example: 100g print = ${formatAmount(draft.pricePerGram * 100)} ${symbol} filament cost.`
-                : 'Enter the 1g selling rate for this filament.'}
-            </p>
-            <div className="editor-foot">
-              <Button variant="secondary" size="sm" onClick={() => setDraft(null)}>
-                Cancel
-              </Button>
-              <Button variant="accent" size="sm" onClick={save}>
-                Add filament
-              </Button>
-            </div>
+            {draft?.id === f.id && form}
           </div>
-        </div>
-      ) : null}
-
-      {filaments.length === 0 && !draft ? (
-        <EmptyState
-          icon="layers"
-          title="No filaments"
-          text="Add your filaments with their per-gram selling price."
-          action={
-            <Button variant="accent" onClick={openNew}>
-              Add filament
-            </Button>
-          }
-        />
-      ) : (
-        <div className="group">
-          <div className="list">
-            {filaments.map((filament) => {
-              const editing = draft?.id === filament.id
-              const perGram = filament.pricePerGram
-              const brandLabel = filament.brand && filament.brand.toLowerCase() !== 'generic' ? ` · ${filament.brand}` : ''
-              return (
-                <div key={filament.id}>
-                  <div className="list-row">
-                    <button type="button" className="list-main" onClick={() => (editing ? setDraft(null) : openEdit(filament.id))}>
-                      <span className="list-title">
-                        {filament.name}
-                        <span style={{ color: 'var(--muted)', fontWeight: 400 }}>{brandLabel}</span>
-                      </span>
-                      <span className="list-sub">
-                        100 g = {formatAmount(perGram * 100)} {symbol}
-                      </span>
-                    </button>
-                    <span className="nav-badge">
-                      {formatAmount(perGram)} {symbol}/g
-                    </span>
-                    <div className="list-actions">
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn-sm"
-                        aria-label={`${editing ? 'Close' : 'Edit'} ${filament.name}`}
-                        onClick={() => (editing ? setDraft(null) : openEdit(filament.id))}
-                      >
-                        <Icon name={editing ? 'chevronDown' : 'edit'} size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn-sm icon-btn-danger"
-                        aria-label={`Delete ${filament.name}`}
-                        onClick={() => setPendingDelete(filament.id)}
-                      >
-                        <Icon name="trash" size={16} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {editing && draft ? (
-                    <div className="editor">
-                      <div className="grid-2">
-                        <TextField
-                          label="Material name"
-                          value={draft.name}
-                          onChange={(value) => setDraft({ ...draft, name: value })}
-                          placeholder="PLA"
-                          maxLength={120}
-                          autoFocus
-                        />
-                        <TextField
-                          label="Brand"
-                          value={draft.brand}
-                          onChange={(value) => setDraft({ ...draft, brand: value })}
-                          placeholder="eSun, Generic…"
-                          maxLength={80}
-                        />
-                      </div>
-                      <NumberField
-                        label="Selling price per 1g (profit included)"
-                        value={draft.pricePerGram}
-                        onChange={(value) => setDraft({ ...draft, pricePerGram: value })}
-                        suffix={`${symbol}/g`}
-                        min={0}
-                        max={1_000_000}
-                        step={10}
-                        integer
-                      />
-                      <p className="field-hint">
-                        {draft.pricePerGram > 0
-                          ? `Example: 100g print = ${formatAmount(draft.pricePerGram * 100)} ${symbol} filament cost.`
-                          : 'Enter the 1g selling rate for this filament.'}
-                      </p>
-                      <div className="editor-foot">
-                        <Button variant="secondary" size="sm" onClick={() => setDraft(null)}>
-                          Cancel
-                        </Button>
-                        <Button variant="accent" size="sm" onClick={save}>
-                          Save
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
+        ))}
+      </div>
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={!!remove}
         title="Delete filament?"
-        message="This removes the spool from your material catalog."
+        message="This removes the material and its prices from this device."
         confirmLabel="Delete"
         destructive
-        onCancel={() => setPendingDelete(null)}
+        onCancel={() => setRemove('')}
         onConfirm={() => {
-          if (pendingDelete) {
-            removeFilament(pendingDelete)
-            if (draft?.id === pendingDelete) setDraft(null)
-          }
-          setPendingDelete(null)
-          show('Filament deleted')
+          removeFilament(remove)
+          setRemove('')
+          setDraft(null)
         }}
       />
     </SettingsSectionLayout>

@@ -1,8 +1,10 @@
-import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+import { useModal } from '../../hooks/useModal.ts'
 import { createPortal } from 'react-dom'
 import { Button } from './Button.tsx'
 
 interface ConfirmDialogProps {
+  children?: ReactNode
   open: boolean
   title: string
   message: string
@@ -14,6 +16,7 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
+  children,
   open,
   title,
   message,
@@ -23,14 +26,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open, onCancel])
+  const panel = useModal(open, onCancel)
 
   if (!open) return null
 
@@ -41,14 +37,15 @@ export function ConfirmDialog({
         if (event.target === event.currentTarget) onCancel()
       }}
     >
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={title}>
+      <div ref={panel} className="dialog" role="alertdialog" aria-modal="true" aria-label={title}>
         <h2 className="sheet-title">{title}</h2>
         <p className="dialog-body">{message}</p>
+        {children}
         <div className="dialog-foot">
           <Button variant="secondary" onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button variant={destructive ? 'danger' : 'accent'} onClick={onConfirm} autoFocus>
+          <Button variant={destructive ? 'danger' : 'accent'} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>

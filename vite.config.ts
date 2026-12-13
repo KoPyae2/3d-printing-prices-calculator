@@ -11,22 +11,25 @@ export default defineConfig({
     react(),
     ...(useHttps ? [basicSsl()] : []),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: 'auto',
-
-      pwaAssets: {
-        disabled: false,
-        config: true,
-      },
+      includeManifestIcons: false,
 
       manifest: {
         name: 'PolyCrafy Calculator',
         short_name: 'PolyCrafy',
-        description: 'Price 3D printing jobs in seconds: filament, operation cost, CAD fees and vouchers.',
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        description: 'Estimate 3D printing costs, selling price and profit.',
+        theme_color: '#f7f6f2',
+        background_color: '#f7f6f2',
         display: 'standalone',
-        orientation: 'portrait-primary',
+        icons: [
+          ...[64, 192, 512].map((size) => ({
+            src: `pwa-${size}x${size}.png`,
+            sizes: `${size}x${size}`,
+            type: 'image/png',
+          })),
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
         start_url: './',
         scope: './',
         categories: ['business', 'productivity', 'utilities'],
@@ -36,7 +39,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: true,
+        skipWaiting: false,
         navigateFallback: 'index.html',
       },
 

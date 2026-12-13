@@ -1,30 +1,17 @@
 import { clamp } from './money.ts'
 import {
-  ADDON_CATEGORIES,
   CONFIG_APP_ID,
-  CONFIG_SCHEMA_VERSION,
   ROUNDING_MODES,
   STATE_VERSION,
   THEME_OPTIONS,
-  VOUCHER_KINDS,
-  VOUCHER_THEMES,
-  type Addon,
-  type AddonCategory,
-  type AddonSelection,
+  type Service,
   type AppState,
-  type CadTier,
-  type ConfigPayload,
   type Filament,
-  type Preferences,
-  type Profile,
-  type QuoteInput,
   type Rates,
   type RoundingMode,
   type ThemePreference,
-  type VoucherKind,
-  type VoucherTheme,
 } from './types.ts'
-import { createDefaultState, createDraft } from './defaults.ts'
+import { createDraft, DEFAULT_ADDONS, DEFAULT_CAD_TIERS, DEFAULT_STUDIO } from './defaults.ts'
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -34,7 +21,7 @@ export class ValidationError extends Error {
 }
 
 /** Rejects input before parsing so a huge file cannot lock the tab. */
-export const MAX_IMPORT_BYTES = 1_000_000
+export const MAX_IMPORT_BYTES = 16_000_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -61,56 +48,31 @@ function list<T>(value: unknown, field: string, parse: (item: unknown, index: nu
   return value.map((item, index) => parse(item, index))
 }
 
+function optionalNum(value: unknown, max = 100_000_000): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? clamp(value, 0, max) : undefined
+}
+
 function parseFilament(item: unknown, index: number): Filament {
   if (!isRecord(item)) throw new ValidationError(`Filament ${index + 1} is not valid.`)
   let pricePerGram: number
+  let costPerKg = optionalNum(item.costPerKg)
+  let needsReview = item.needsReview === true
   if (typeof item.pricePerGram === 'number') {
     pricePerGram = num(item.pricePerGram, `Filament ${index + 1} price per gram`, 0, 1_000_000)
   } else {
     const spoolWeightG = num(item.spoolWeightG ?? 1000, `Filament ${index + 1} spool weight`, 1, 100_000)
     const spoolPrice = num(item.spoolPrice ?? 0, `Filament ${index + 1} spool price`, 0, 100_000_000)
-    pricePerGram = clamp(Math.round(spoolPrice / spoolWeightG), 0, 1_000_000)
+    costPerKg = clamp((spoolPrice * 1000) / spoolWeightG, 0, 1e8)
+    pricePerGram = 0
+    needsReview = true
   }
   return {
     id: str(item.id, `Filament ${index + 1} id`, 80),
     name: str(item.name, `Filament ${index + 1} name`, 120),
     brand: optionalStr(item.brand, 80),
     pricePerGram,
-  }
-}
-
-function parseCadTier(item: unknown, index: number): CadTier {
-  if (!isRecord(item)) throw new ValidationError(`Design tier ${index + 1} is not valid.`)
-  return {
-    id: str(item.id, `Design tier ${index + 1} id`, 80),
-    name: str(item.name, `Design tier ${index + 1} name`, 160),
-    price: num(item.price, `Design tier ${index + 1} price`, 0, 100_000_000),
-    note: optionalStr(item.note, 300),
-  }
-}
-
-function parseAddon(item: unknown, index: number): Addon {
-  if (!isRecord(item)) throw new ValidationError(`Add-on ${index + 1} is not valid.`)
-  const category = ADDON_CATEGORIES.includes(item.category as AddonCategory)
-    ? (item.category as AddonCategory)
-    : 'other'
-  return {
-    id: str(item.id, `Add-on ${index + 1} id`, 80),
-    name: str(item.name, `Add-on ${index + 1} name`, 160),
-    price: num(item.price, `Add-on ${index + 1} price`, 0, 100_000_000),
-    category,
-  }
-}
-
-function parseProfile(value: unknown): Profile {
-  if (!isRecord(value)) throw new ValidationError('Studio profile is missing.')
-  return {
-    studioName: optionalStr(value.studioName, 80) || 'PolyCrafy',
-    phone: optionalStr(value.phone, 40),
-    currencyCode: (optionalStr(value.currencyCode, 8) || 'MMK').toUpperCase(),
-    currencySymbol: optionalStr(value.currencySymbol, 8) || 'MMK',
-    address: optionalStr(value.address, 120),
-    footerNote: optionalStr(value.footerNote, 240) || 'Thank you for printing with us!',
+    costPerKg,
+    needsReview,
   }
 }
 
@@ -139,6 +101,7 @@ function parseRates(value: unknown): Rates {
   }
 
   return {
+    operatingCostPerHour: optionalNum(value.operatingCostPerHour, 1e10),
     electricityPerHour,
     machinePerHour: num(value.machinePerHour ?? 0, 'Machine hourly', 0, 1_000_000),
     setupFee,
@@ -149,201 +112,150 @@ function parseRates(value: unknown): Rates {
   }
 }
 
-/**
- * Validates a settings payload. Imports require a usable catalog; local state
- * does not, because a user is allowed to delete every filament or tier and
- * must not lose the rest of their setup for it.
- */
-export function parseConfigPayload(
-  value: unknown,
-  options: { requireCatalog?: boolean } = {},
-): ConfigPayload {
-  const requireCatalog = options.requireCatalog ?? true
-  if (!isRecord(value)) throw new ValidationError('This file does not contain a settings object.')
-  const filaments = list(value.filaments, 'Filaments', parseFilament)
-  const cadTiers = list(value.cadTiers, 'Design tiers', parseCadTier)
-  const addons = list(value.addons, 'Add-ons', parseAddon)
-  if (requireCatalog && filaments.length === 0) throw new ValidationError('The file has no filaments.')
-  if (requireCatalog && cadTiers.length === 0) throw new ValidationError('The file has no design tiers.')
-  assertUniqueIds(filaments, 'filaments')
-  assertUniqueIds(cadTiers, 'design tiers')
-  assertUniqueIds(addons, 'add-ons')
-  return { profile: parseProfile(value.profile), rates: parseRates(value.rates), filaments, cadTiers, addons }
-}
-
 function assertUniqueIds(items: { id: string }[], label: string): void {
   const seen = new Set<string>()
   for (const item of items) {
+    if (!item.id) throw new ValidationError('A catalog ID is missing.')
     if (seen.has(item.id)) throw new ValidationError(`Two ${label} share the same id (${item.id}).`)
     seen.add(item.id)
   }
 }
 
-/**
- * Reads an exported settings file. Rejects other apps and newer schema
- * versions instead of silently mispricing a shop. Version 1 files are
- * migrated on the way in.
- */
-export function parseConfigFile(text: string): ConfigPayload {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    throw new ValidationError('That file is not valid JSON.')
-  }
-  if (!isRecord(parsed)) throw new ValidationError('That file is not a PolyCrafy settings file.')
-  if (parsed.app !== CONFIG_APP_ID) {
-    throw new ValidationError('That file was not exported by PolyCrafy Calculator.')
-  }
-  const version = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 0
-  if (version > CONFIG_SCHEMA_VERSION) {
-    throw new ValidationError('This settings file is from a newer version of the app. Update first.')
-  }
-  return parseConfigPayload(parsed)
-}
-
-export function buildConfigBundle(payload: ConfigPayload, preferences?: Preferences): Record<string, unknown> {
+function parseService(item: unknown): Service {
+  if (!isRecord(item)) throw new ValidationError('Invalid service.')
+  const id = str(item.id, 'Service ID', 80)
+  if (!id) throw new ValidationError('Missing service ID.')
   return {
-    app: CONFIG_APP_ID,
-    schemaVersion: CONFIG_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
-    profile: payload.profile,
-    rates: payload.rates,
-    filaments: payload.filaments,
-    cadTiers: payload.cadTiers,
-    addons: payload.addons,
-    ...(preferences ? { preferences } : {}),
+    id,
+    name: str(item.name, 'Service name', 80),
+    price: num(item.price, 'Service price', 0, 1e8),
+    cost: num(item.cost ?? 0, 'Service cost', 0, 1e8),
   }
 }
 
-/** Adds imported items after existing ones, skipping ids that already exist. */
-export function mergeConfig(current: ConfigPayload, incoming: ConfigPayload): ConfigPayload {
-  const mergeList = <T extends { id: string }>(a: T[], b: T[]): T[] => {
-    const seen = new Set(a.map((item) => item.id))
-    return [...a, ...b.filter((item) => !seen.has(item.id))]
-  }
-  return {
-    profile: incoming.profile,
-    rates: incoming.rates,
-    filaments: mergeList(current.filaments, incoming.filaments),
-    cadTiers: mergeList(current.cadTiers, incoming.cadTiers),
-    addons: mergeList(current.addons, incoming.addons),
-  }
+function catalog(value: unknown, defaults: Service[]) {
+  const result = list(value ?? defaults, 'Services', parseService)
+  assertUniqueIds(result, 'services')
+  return result
 }
 
-function parseDraft(
-  value: unknown,
-  fallbackFilamentId: string | null,
-  payload: ConfigPayload,
-): QuoteInput {
-  const base = createDraft(fallbackFilamentId)
-  if (!isRecord(value)) return base
+function parseAddons(value: unknown) {
+  const result = list(value, 'Add-ons', (item) => {
+    if (!isRecord(item)) throw new ValidationError('Invalid add-on.')
+    return { ...parseService(item), qty: Math.floor(num(item.qty, 'Add-on quantity', 1, 10000)) }
+  })
+  assertUniqueIds(result, 'add-ons')
+  return result
+}
 
-  const rawFilamentId = typeof value.filamentId === 'string' ? value.filamentId : ''
-  const filamentId = payload.filaments.some((f) => f.id === rawFilamentId)
-    ? rawFilamentId
-    : (fallbackFilamentId ?? '')
-
-  const rawCadId = typeof value.cadTierId === 'string' ? value.cadTierId : null
-  const cadTierId = rawCadId && payload.cadTiers.some((c) => c.id === rawCadId) ? rawCadId : null
-
-  const addons: AddonSelection[] = []
-  if (Array.isArray(value.addons)) {
-    for (const item of value.addons) {
-      if (!isRecord(item) || typeof item.addonId !== 'string') continue
-      if (!payload.addons.some((a) => a.id === item.addonId)) continue
-      const qty = typeof item.qty === 'number' && Number.isFinite(item.qty) ? Math.floor(item.qty) : 0
-      if (qty > 0) addons.push({ addonId: item.addonId, qty: clamp(qty, 1, 10_000) })
+// Only pricing settings cross over from the former app. Its storage remains untouched.
+export function parseStoredState(raw: string, legacy = false, previous?: string | null): AppState {
+  const data: unknown = JSON.parse(raw)
+  if (!isRecord(data) || (!legacy && data.version !== STATE_VERSION))
+    throw new ValidationError('Unknown calculator version.')
+  if (!legacy) {
+    if (
+      !isRecord(data.draft) ||
+      !isRecord(data.rates) ||
+      !Array.isArray(data.filaments) ||
+      !ROUNDING_MODES.includes(data.rates.roundingMode as RoundingMode)
+    )
+      throw new ValidationError('Incomplete calculator backup.')
+    const r = data.rates
+    for (const k of [
+      'machinePerHour',
+      'electricityPerHour',
+      'setupFee',
+      'wastePct',
+      'minimumCharge',
+      'roundingStep',
+    ]) {
+      if (!Number.isFinite(r[k]) || Number(r[k]) < 0) throw new ValidationError('Invalid calculator rate.')
+    }
+    for (const item of data.filaments) {
+      if (
+        !isRecord(item) ||
+        !Number.isFinite(item.pricePerGram) ||
+        Number(item.pricePerGram) < 0 ||
+        (item.costPerKg !== undefined && (!Number.isFinite(item.costPerKg) || Number(item.costPerKg) < 0))
+      )
+        throw new ValidationError('Invalid filament price.')
     }
   }
-
-  const weightG =
-    typeof value.weightG === 'number' && Number.isFinite(value.weightG)
-      ? clamp(value.weightG, 0, 1_000_000)
-      : 0
-  const quantity =
-    typeof value.quantity === 'number' && Number.isFinite(value.quantity)
-      ? clamp(Math.round(value.quantity), 1, 10_000)
-      : 1
-  const printHoursPerUnit =
-    typeof value.printHoursPerUnit === 'number' && Number.isFinite(value.printHoursPerUnit)
-      ? clamp(value.printHoursPerUnit, 0, 2000)
-      : 0
-  const discount =
-    typeof value.discount === 'number' && Number.isFinite(value.discount)
-      ? clamp(value.discount, 0, 100_000_000)
-      : 0
-
+  const rates = parseRates(data.rates)
+  const filaments = list(data.filaments, 'Filaments', parseFilament)
+  assertUniqueIds(filaments, 'filaments')
+  const prefs = isRecord(data.preferences) ? data.preferences : {}
+  const profile = isRecord(data.profile) ? data.profile : {}
+  const d = isRecord(data.draft) ? data.draft : {}
+  const preferred = d.filamentId || prefs.lastFilamentId
+  const id = filaments.find((f) => f.id === preferred)?.id ?? filaments[0]?.id ?? ''
+  const studio = isRecord(data.studio) ? data.studio : {}
+  let cadTiers = catalog(data.cadTiers, DEFAULT_CAD_TIERS)
+  let addons = catalog(data.addons, DEFAULT_ADDONS)
+  if (previous && data.cadTiers === undefined && data.addons === undefined) {
+    try {
+      const old: unknown = JSON.parse(previous)
+      if (isRecord(old)) {
+        cadTiers = catalog(old.cadTiers, DEFAULT_CAD_TIERS)
+        addons = catalog(old.addons, DEFAULT_ADDONS)
+      }
+    } catch {
+      /* A broken older catalog must not block the current calculator. */
+    }
+  }
+  const theme = data.theme ?? prefs.theme
+  if (legacy && d.printerId && isRecord(data.rates) && Array.isArray(data.rates.printers)) {
+    const printer = data.rates.printers.find((p) => isRecord(p) && p.id === d.printerId)
+    if (isRecord(printer) && Number(printer.lifetimeHours) > 0) {
+      rates.operatingCostPerHour = optionalNum(
+        (Number(printer.purchase) + Number(printer.maintenance)) / Number(printer.lifetimeHours) +
+          (Number(printer.watts) * Number(printer.perKWh)) / 1000,
+        1e10,
+      )
+    }
+  }
   return {
-    invoiceNo: optionalStr(value.invoiceNo, 60) || base.invoiceNo,
-    customerName: optionalStr(value.customerName, 120),
-    customerPhone: optionalStr(value.customerPhone, 60),
-    productName: optionalStr(value.productName, 160),
-    filamentId,
-    weightG,
-    quantity,
-    printHoursPerUnit,
-    cadTierId,
+    version: STATE_VERSION,
+    cadTiers,
     addons,
-    discount,
-    notes: optionalStr(value.notes, 500),
-  }
-}
-
-/**
- * Loads persisted state from localStorage. Any problem falls back to defaults
- * rather than leaving the user with a broken calculator.
- */
-export function parseStoredState(raw: string): AppState {
-  const fallback = createDefaultState()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return fallback
-  }
-  if (!isRecord(parsed)) return fallback
-  const version = typeof parsed.version === 'number' ? parsed.version : 0
-
-  let payload: ConfigPayload
-  try {
-    payload = parseConfigPayload(parsed, { requireCatalog: false })
-  } catch {
-    return fallback
-  }
-
-  const preferences = parsePreferences(parsed.preferences, fallback.preferences)
-  const initialFilament =
-    preferences.lastFilamentId && payload.filaments.some((f) => f.id === preferences.lastFilamentId)
-      ? preferences.lastFilamentId
-      : (payload.filaments[0]?.id ?? null)
-
-  return {
-    version: Math.max(STATE_VERSION, version),
-    ...payload,
-    preferences: {
-      ...preferences,
-      lastFilamentId: initialFilament,
+    studio: {
+      name: optionalStr(studio.name, 80) || DEFAULT_STUDIO.name,
+      contact: optionalStr(studio.contact, 150),
+      footer: optionalStr(studio.footer ?? DEFAULT_STUDIO.footer, 160),
     },
-    draft: parseDraft(parsed.draft, initialFilament, payload),
+    rates,
+    filaments,
+    theme: THEME_OPTIONS.includes(theme as ThemePreference) ? (theme as ThemePreference) : 'light',
+    unit: optionalStr(data.unit ?? profile.currencySymbol, 8) || 'MMK',
+    draft: legacy
+      ? createDraft(id)
+      : {
+          ...(d.cad !== undefined ? { cad: parseService(d.cad) } : {}),
+          ...(d.addons !== undefined ? { addons: parseAddons(d.addons) } : {}),
+          ...(typeof d.designOnly === 'boolean' ? { designOnly: d.designOnly } : {}),
+          filamentId: id,
+          weightG: optionalNum(d.weightG, 1e6) ?? 0,
+          quantity: Math.max(1, Math.floor(optionalNum(d.quantity, 1e4) ?? 1)),
+          printHoursPerUnit: optionalNum(d.printHoursPerUnit, 60059 / 60) ?? 0,
+          mode: d.mode === 'plate' ? 'plate' : 'piece',
+          deliveryFee: optionalNum(d.deliveryFee),
+          deliveryCost: optionalNum(d.deliveryCost),
+          extraFee: optionalNum(d.extraFee),
+          otherCost: optionalNum(d.otherCost),
+        },
   }
 }
 
-function parsePreferences(value: unknown, fallback: Preferences): Preferences {
-  if (!isRecord(value)) return fallback
-  const theme = THEME_OPTIONS.includes(value.theme as ThemePreference)
-    ? (value.theme as ThemePreference)
-    : fallback.theme
-  const lastFilamentId = typeof value.lastFilamentId === 'string' ? value.lastFilamentId : null
-  const voucherTheme = VOUCHER_THEMES.includes(value.voucherTheme as VoucherTheme)
-    ? (value.voucherTheme as VoucherTheme)
-    : (fallback.voucherTheme ?? 'paper')
-  const voucherKind = VOUCHER_KINDS.includes(value.voucherKind as VoucherKind)
-    ? (value.voucherKind as VoucherKind)
-    : (fallback.voucherKind ?? 'VOUCHER')
-  const showSpecsOnVoucher =
-    typeof value.showSpecsOnVoucher === 'boolean'
-      ? value.showSpecsOnVoucher
-      : (fallback.showSpecsOnVoucher ?? true)
-  return { theme, lastFilamentId, voucherTheme, voucherKind, showSpecsOnVoucher }
+export function buildBackup(state: AppState) {
+  return { app: CONFIG_APP_ID, kind: 'calculator', state }
+}
+
+export function parseBackup(raw: string): AppState {
+  const file: unknown = JSON.parse(raw)
+  if (!isRecord(file) || file.app !== CONFIG_APP_ID) throw new ValidationError('Choose a PolyCrafy backup.')
+  if (file.kind === 'calculator') return parseStoredState(JSON.stringify(file.state))
+  if (file.kind === 'full-backup') return parseStoredState(JSON.stringify(file.state), true)
+  if (typeof file.schemaVersion === 'number' && file.schemaVersion <= 3) return parseStoredState(raw, true)
+  throw new ValidationError('Unsupported calculator backup.')
 }

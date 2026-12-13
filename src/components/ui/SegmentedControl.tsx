@@ -10,15 +10,19 @@ interface SegmentedControlProps<T extends string> {
   label?: string
 }
 
-export function SegmentedControl<T extends string>({ value, segments, onChange, label }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({
+  value,
+  segments,
+  onChange,
+  label,
+}: SegmentedControlProps<T>) {
   return (
-    <div className="segmented" role="tablist" aria-label={label}>
+    <div className="segmented" role="group" aria-label={label}>
       {segments.map((segment) => (
         <button
           key={segment.value}
           type="button"
-          role="tab"
-          aria-selected={value === segment.value}
+          aria-pressed={value === segment.value}
           className="segment"
           onClick={() => onChange(segment.value)}
         >

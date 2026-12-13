@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { IconButton } from '../ui/IconButton.tsx'
 import { useRouter } from '../../router/useRouter.ts'
 import { Icon } from '../icons/Icons.tsx'
 
@@ -37,5 +36,3 @@ export function PageHeader({ title, subtitle, back = false, backHref, actions }:
     </header>
   )
 }
-
-export { IconButton }
